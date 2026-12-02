@@ -1,93 +1,91 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <title>Твой цифровой паспорт</title>
-  <style>
-    :root { --bg: #0b0f1a; --card: #161d33; --accent: #00f2ff; --text: #e0e0e0; --label: #8892b0; }
-    body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Courier New', monospace; min-height: 100vh; display: flex; justify-content: center; align-items: center; overflow-x: hidden; }
-    .passport { background: var(--card); padding: 2rem; border-radius: 8px; box-shadow: 0 0 20px rgba(0, 242, 255, 0.15); width: 100%; max-width: 500px; border-left: 4px solid var(--accent); }
-    h1 { margin: 0 0 1rem 0; font-size: 1.5rem; color: var(--accent); text-transform: uppercase; letter-spacing: 2px; }
-    .status { padding: 0.5rem 1rem; border-radius: 4px; display: inline-block; margin-bottom: 1.5rem; font-weight: bold; }
-    .status.human { background: rgba(0, 242, 255, 0.1); color: #00f2ff; }
-    .status.bot { background: rgba(255, 50, 50, 0.1); color: #ff3232; }
-    .row { display: flex; justify-content: space-between; margin-bottom: 0.75rem; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 0.5rem; }
-    .label { color: var(--label); font-size: 0.85rem; }
-    .value { text-align: right; font-weight: bold; max-width: 60%; word-break: break-all; }
-    .canvas-box { margin-top: 1rem; border: 1px dashed var(--label); padding: 0.5rem; text-align: center; font-size: 0.8rem; color: var(--label); }
-    .loading { opacity: 0.6; }
-  </style>
+<meta charset="UTF-8">
+<title>Просто безобидный сайт</title>
+<style>
+  body { margin:0; background:#111; color:#eee; font-family:system-ui,sans-serif;
+         display:flex; justify-content:center; align-items:center; min-height:100vh; }
+  .start { text-align:center; }
+  .start h1 { font-size:1.2rem; color:#888; }
+  .start button { padding:2rem 3rem; font-size:1.5rem; border:none; border-radius:16px;
+                  background:#2a6df5; color:#fff; font-weight:bold; cursor:pointer; }
+  #stop { position:fixed; top:10px; right:10px; padding:8px 16px; border:none;
+          border-radius:8px; background:#ff3232; color:#fff; font-weight:bold;
+          display:none; z-index:10; }
+</style>
 </head>
 <body>
-  <div class="passport">
-    <h1>Цифровой паспорт</h1>
-    <div id="status" class="status loading">Сканирование...</div>
-    <div id="fields"></div>
-    <div class="canvas-box">
-      Отпечаток устройства (Canvas):<br>
-      <span id="canvas" class="loading">Генерация...</span>
-    </div>
-  </div>
 
-  <script>
-    function getCanvasFingerprint() {
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      canvas.width = 200; canvas.height = 200;
-      ctx.fillStyle = '#f00'; ctx.fillRect(10, 10, 100, 100);
-      ctx.fillStyle = '#0f0'; ctx.fillRect(20, 20, 80, 80);
-      return canvas.toDataURL().substring(0, 64) + '...';
-    }
+<div class="start" id="startScreen">
+  <h1>Тут вообще-то ничего интересного...</h1>
+  <button onclick="startChaos()">НАЖМИ МЕНЯ</button>
+</div>
 
-    function detectBot(data) {
-      const isSmallScreen = data['Ширина экрана'] < 400;
-      const highCores = data['Количество ядер CPU'] > 12;
-      const oldUA = data['User Agent (браузер/ОС)'].includes('MSIE') || data['User Agent (браузер/ОС)'].includes('Trident');
-      if (isSmallScreen && highCores) return { text: '🤖 Вероятнее всего, ты бот', class: 'bot' };
-      if (oldUA) return { text: '👴 Эмулятор или древний браузер', class: 'bot' };
-      return { text: '✅ Ты обычный пользователь', class: 'human' };
-    }
+<button id="stop" onclick="stopChaos()">СТОП</button>
 
-    const data = {
-      'User Agent (браузер/ОС)': navigator.userAgent,
-      'Язык браузера': navigator.language,
-      'Платформа (ОС)': navigator.platform,
-      'Онлайн-статус': navigator.onLine ? 'Да' : 'Нет',
-      'Количество ядер CPU': navigator.hardwareConcurrency || 'Недоступно',
-      'Ширина экрана': screen.width,
-      'Высота экрана': screen.height,
-      'Глубина цвета (бит)': screen.colorDepth,
-      'Соотношение пикселей': window.devicePixelRatio.toFixed(2),
-      'Часовой пояс': Intl.DateTimeFormat().resolvedOptions().timeZone,
-      'UTC-смещение (минут)': new Date().getTimezoneOffset(),
-      'Сенсорный ввод': navigator.maxTouchPoints ? 'Да' : 'Нет',
-      'Количество плагинов': navigator.plugins.length,
-      'Do Not Track': navigator.doNotTrack || 'Не указано'
-    };
+<script>
+let ctx, osc, flashInt, vibeInt, torchInt, track = null;
 
-    const statusEl = document.getElementById('status');
-    const fieldsEl = document.getElementById('fields');
-    const canvasEl = document.getElementById('canvas');
+function startChaos() {
+  document.getElementById('startScreen').style.display = 'none';
+  document.getElementById('stop').style.display = 'block';
 
-    const verdict = detectBot(data);
-    statusEl.textContent = verdict.text;
-    statusEl.className = `status \${verdict.class}`;
-    statusEl.classList.remove('loading');
+  // 1. Звук на полную громкость: сирена
+  ctx = new AudioContext();
+  osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  gain.gain.value = 1.0; // максимум
+  osc.connect(gain); gain.connect(ctx.destination);
+  osc.start();
+  osc.frequency.value = 440;
+  setInterval(() => { osc.frequency.value = 440 + Math.random() * 800; }, 150);
 
-    const entries = Object.entries(data);
-    entries.forEach(([key, value], i) => {
-      setTimeout(() => {
-        const row = document.createElement('div');
-        row.className = 'row';
-        row.innerHTML = `<div class="label">${key}</div><div class="value">${value}</div>`;
-        fieldsEl.appendChild(row);
-      }, i * 120);
-    });
+  // 2. Вибрация без остановки
+  vibeInt = setInterval(() => navigator.vibrate([500, 200, 500]), 1200);
 
-    setTimeout(() => {
-      canvasEl.textContent = getCanvasFingerprint();
-      canvasEl.classList.remove('loading');
-    }, entries.length * 120 + 200);
-  </script>
+  // 3. Стробоскоп: полноэкранное мигание
+  document.documentElement.requestFullscreen().catch(() => {});
+  const colors = ['#ffffff', '#ff0000', '#00ff00', '#0000ff', '#ffffff'];
+  let ci = 0;
+  flashInt = setInterval(() => {
+    document.body.style.background = colors[ci % colors.length];
+    ci++;
+  }, 100);
+
+  // 4. Голос
+  const phrases = ['НЕ НАЖИМАЙ МЕНЯ!', 'ПОМОГИ!', 'ЗАЧЕМ ТЫ ЭТО СДЕЛАЛ?'];
+  let pi = 0;
+  setInterval(() => {
+    const u = new SpeechSynthesisUtterance(phrases[pi % phrases.length]);
+    u.lang = 'ru-RU'; u.rate = 1.2; u.volume = 1;
+    speechSynthesis.speak(u);
+    pi++;
+  }, 3000);
+
+  // 5. Фонарик (если дадут разрешение на камеру)
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+    .then(stream => {
+      track = stream.getVideoTracks()[0];
+      let on = false;
+      torchInt = setInterval(() => {
+        on = !on;
+        track.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {});
+      }, 200);
+    })
+    .catch(() => {}); // не дал разрешение — обойдёмся стробоскопом
+}
+
+function stopChaos() {
+  clearInterval(flashInt); clearInterval(vibeInt); clearInterval(torchInt);
+  if (osc) osc.stop();
+  if (track) track.stop();
+  speechSynthesis.cancel();
+  document.body.style.background = '#111';
+  if (document.fullscreenElement) document.exitFullscreen();
+  document.getElementById('stop').style.display = 'none';
+  document.getElementById('startScreen').style.display = 'block';
+}
+</script>
 </body>
 </html>
