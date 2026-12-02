@@ -2,30 +2,55 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <title>Мои данные</title>
+  <title>Твой цифровой паспорт</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; }
-    h1 { text-align: center; }
-    dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
-    dt, dd { padding: 0.25rem 0; border-bottom: 1px solid #eee; }
-    dt { font-weight: bold; color: #333; }
-    dd { color: #555; }
-    .note { margin-top: 1.5rem; font-size: 0.9rem; color: #777; }
+    :root { --bg: #0b0f1a; --card: #161d33; --accent: #00f2ff; --text: #e0e0e0; --label: #8892b0; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Courier New', monospace; min-height: 100vh; display: flex; justify-content: center; align-items: center; overflow-x: hidden; }
+    .passport { background: var(--card); padding: 2rem; border-radius: 8px; box-shadow: 0 0 20px rgba(0, 242, 255, 0.15); width: 100%; max-width: 500px; border-left: 4px solid var(--accent); }
+    h1 { margin: 0 0 1rem 0; font-size: 1.5rem; color: var(--accent); text-transform: uppercase; letter-spacing: 2px; }
+    .status { padding: 0.5rem 1rem; border-radius: 4px; display: inline-block; margin-bottom: 1.5rem; font-weight: bold; }
+    .status.human { background: rgba(0, 242, 255, 0.1); color: #00f2ff; }
+    .status.bot { background: rgba(255, 50, 50, 0.1); color: #ff3232; }
+    .row { display: flex; justify-content: space-between; margin-bottom: 0.75rem; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 0.5rem; }
+    .label { color: var(--label); font-size: 0.85rem; }
+    .value { text-align: right; font-weight: bold; max-width: 60%; word-break: break-all; }
+    .canvas-box { margin-top: 1rem; border: 1px dashed var(--label); padding: 0.5rem; text-align: center; font-size: 0.8rem; color: var(--label); }
+    .loading { opacity: 0.6; }
   </style>
 </head>
 <body>
-  <h1>Данные о вашем устройстве</h1>
-  <dl id="data"></dl>
-  <p class="note">
-    IP‑адрес и точное название часового пояса недоступны из браузера. <br>
-    Часовой пояс определяется по смещению UTC (может быть неточным при переходе на летнее время).
-  </p>
+  <div class="passport">
+    <h1>Цифровой паспорт</h1>
+    <div id="status" class="status loading">Сканирование...</div>
+    <div id="fields"></div>
+    <div class="canvas-box">
+      Отпечаток устройства (Canvas):<br>
+      <span id="canvas" class="loading">Генерация...</span>
+    </div>
+  </div>
 
   <script>
+    function getCanvasFingerprint() {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = 200; canvas.height = 200;
+      ctx.fillStyle = '#f00'; ctx.fillRect(10, 10, 100, 100);
+      ctx.fillStyle = '#0f0'; ctx.fillRect(20, 20, 80, 80);
+      return canvas.toDataURL().substring(0, 64) + '...';
+    }
+
+    function detectBot(data) {
+      const isSmallScreen = data['Ширина экрана'] < 400;
+      const highCores = data['Количество ядер CPU'] > 12;
+      const oldUA = data['User Agent (браузер/ОС)'].includes('MSIE') || data['User Agent (браузер/ОС)'].includes('Trident');
+      if (isSmallScreen && highCores) return { text: '🤖 Вероятнее всего, ты бот', class: 'bot' };
+      if (oldUA) return { text: '👴 Эмулятор или древний браузер', class: 'bot' };
+      return { text: '✅ Ты обычный пользователь', class: 'human' };
+    }
+
     const data = {
       'User Agent (браузер/ОС)': navigator.userAgent,
       'Язык браузера': navigator.language,
-      'Предпочитаемые языки': navigator.languages.join(', '),
       'Платформа (ОС)': navigator.platform,
       'Онлайн-статус': navigator.onLine ? 'Да' : 'Нет',
       'Количество ядер CPU': navigator.hardwareConcurrency || 'Недоступно',
@@ -33,26 +58,36 @@
       'Высота экрана': screen.height,
       'Глубина цвета (бит)': screen.colorDepth,
       'Соотношение пикселей': window.devicePixelRatio.toFixed(2),
-      'Ширина окна (viewport)': window.innerWidth,
-      'Высота окна (viewport)': window.innerHeight,
-      'Часовой пояс (смещение UTC)': Intl.DateTimeFormat().resolvedOptions().timeZone,
+      'Часовой пояс': Intl.DateTimeFormat().resolvedOptions().timeZone,
       'UTC-смещение (минут)': new Date().getTimezoneOffset(),
-      'Координация указателя': navigator.maxTouchPoints ? 'Сенсорный экран' : 'Мышь/трекпад',
+      'Сенсорный ввод': navigator.maxTouchPoints ? 'Да' : 'Нет',
       'Количество плагинов': navigator.plugins.length,
-      'Количество MIME-типов': navigator.mimeTypes.length,
-      'Do Not Track': navigator.doNotTrack || 'Не указано',
-      'PDF-просмотрщик встроен': navigator.pdfViewerEnabled ?? 'Неизвестно'
+      'Do Not Track': navigator.doNotTrack || 'Не указано'
     };
 
-    const container = document.getElementById('data');
-    for (const [key, value] of Object.entries(data)) {
-      const dt = document.createElement('dt');
-      dt.textContent = key;
-      const dd = document.createElement('dd');
-      dd.textContent = value;
-      container.appendChild(dt);
-      container.appendChild(dd);
-    }
+    const statusEl = document.getElementById('status');
+    const fieldsEl = document.getElementById('fields');
+    const canvasEl = document.getElementById('canvas');
+
+    const verdict = detectBot(data);
+    statusEl.textContent = verdict.text;
+    statusEl.className = `status \${verdict.class}`;
+    statusEl.classList.remove('loading');
+
+    const entries = Object.entries(data);
+    entries.forEach(([key, value], i) => {
+      setTimeout(() => {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.innerHTML = `<div class="label">${key}</div><div class="value">${value}</div>`;
+        fieldsEl.appendChild(row);
+      }, i * 120);
+    });
+
+    setTimeout(() => {
+      canvasEl.textContent = getCanvasFingerprint();
+      canvasEl.classList.remove('loading');
+    }, entries.length * 120 + 200);
   </script>
 </body>
 </html>
