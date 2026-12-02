@@ -2,89 +2,122 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<title>Просто безобидный сайт</title>
+<title>Загрузка...</title>
 <style>
   body { margin:0; background:#111; color:#eee; font-family:system-ui,sans-serif;
          display:flex; justify-content:center; align-items:center; min-height:100vh; }
-  .start { text-align:center; }
-  .start h1 { font-size:1.2rem; color:#888; }
-  .start button { padding:2rem 3rem; font-size:1.5rem; border:none; border-radius:16px;
-                  background:#2a6df5; color:#fff; font-weight:bold; cursor:pointer; }
+  .fake { text-align:center; }
+  .fake h1 { font-size:1.1rem; color:#888; font-weight:normal; }
+  .fake button { padding:1rem 2.5rem; font-size:1.1rem; border:none; border-radius:10px;
+                 background:#2a6df5; color:#fff; font-weight:bold; cursor:pointer; }
+  .spinner { width:32px; height:32px; border:3px solid #444; border-top-color:#2a6df5;
+             border-radius:50%; margin:1rem auto; animation:spin 1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
   #stop { position:fixed; top:10px; right:10px; padding:8px 16px; border:none;
           border-radius:8px; background:#ff3232; color:#fff; font-weight:bold;
-          display:none; z-index:10; }
+          display:none; z-index:999; }
 </style>
 </head>
 <body>
 
-<div class="start" id="startScreen">
-  <h1>Тут вообще-то ничего интересного...</h1>
-  <button onclick="startChaos()">НАЖМИ МЕНЯ</button>
+<div class="fake" id="startScreen">
+  <h1>Для просмотра содержимого требуется проверка устройства</h1>
+  <div class="spinner"></div>
+  <button onclick="beginCheck()">Открыть</button>
 </div>
 
 <button id="stop" onclick="stopChaos()">СТОП</button>
 
 <script>
-let ctx, osc, flashInt, vibeInt, torchInt, track = null;
+let ctx = null, stopAudio = false, strobeInt = null, track = null;
 
-function startChaos() {
-  document.getElementById('startScreen').style.display = 'none';
-  document.getElementById('stop').style.display = 'block';
-
-  // 1. Звук на полную громкость: сирена
+// ===== ЗВУК «СЛОМАННОГО КОМПЬЮТЕРА» (синтез на лету, без файлов) =====
+function startGlitchAudio() {
   ctx = new AudioContext();
-  osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  gain.gain.value = 1.0; // максимум
-  osc.connect(gain); gain.connect(ctx.destination);
+  const master = ctx.createGain();
+  master.gain.value = 1.0;
+  master.connect(ctx.destination);
+
+  // 1. Белый шум — помехи как в старом динамики
+  const bufferSize = 2 * ctx.sampleRate;
+  const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+  const output = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1;
+  const noise = ctx.createBufferSource();
+  noise.buffer = noiseBuffer;
+  noise.loop = true;
+  const noiseGain = ctx.createGain();
+  noiseGain.gain.value = 0.4;
+  noise.connect(noiseGain); noiseGain.connect(master);
+  noise.start();
+
+  // 2. Дребезг: квадратная волна с хаотичной частотой — «канал взломан»
+  const osc = ctx.createOscillator();
+  osc.type = 'square';
+  const oscGain = ctx.createGain();
+  oscGain.gain.value = 0.35;
+  osc.connect(oscGain); oscGain.connect(master);
   osc.start();
-  osc.frequency.value = 440;
-  setInterval(() => { osc.frequency.value = 440 + Math.random() * 800; }, 150);
 
-  // 2. Вибрация без остановки
-  vibeInt = setInterval(() => navigator.vibrate([500, 200, 500]), 1200);
-
-  // 3. Стробоскоп: полноэкранное мигание
-  document.documentElement.requestFullscreen().catch(() => {});
-  const colors = ['#ffffff', '#ff0000', '#00ff00', '#0000ff', '#ffffff'];
-  let ci = 0;
-  flashInt = setInterval(() => {
-    document.body.style.background = colors[ci % colors.length];
-    ci++;
-  }, 100);
-
-  // 4. Голос
-  const phrases = ['НЕ НАЖИМАЙ МЕНЯ!', 'ПОМОГИ!', 'ЗАЧЕМ ТЫ ЭТО СДЕЛАЛ?'];
-  let pi = 0;
-  setInterval(() => {
-    const u = new SpeechSynthesisUtterance(phrases[pi % phrases.length]);
-    u.lang = 'ru-RU'; u.rate = 1.2; u.volume = 1;
-    speechSynthesis.speak(u);
-    pi++;
-  }, 3000);
-
-  // 5. Фонарик (если дадут разрешение на камеру)
-  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
-    .then(stream => {
-      track = stream.getVideoTracks()[0];
-      let on = false;
-      torchInt = setInterval(() => {
-        on = !on;
-        track.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {});
-      }, 200);
-    })
-    .catch(() => {}); // не дал разрешение — обойдёмся стробоскопом
+  // 3. Слышимые «сбои»: дёргаем всё каждые 80-200 мс
+  const glitch = () => {
+    if (!stopAudio) {
+      // частота дёргается рывками — эффект заикающегося сигнала
+      osc.frequency.setValueAtTime(Math.random() > 0.5 ? 80 + Math.random()*3000 : 40, ctx.currentTime);
+      // шум то громче, то тише — как помехи эфире
+      noiseGain.gain.setValueAtTime(0.1 + Math.random() * 0.9, ctx.currentTime);
+      oscGain.gain.setValueAtTime(Math.random() * 0.5, ctx.currentTime);
+      setTimeout(glitch, 80 + Math.random() * 120);
+    }
+  };
+  glitch();
 }
 
+// ===== СТРОБОСКОП =====
+function startStrobe() {
+  // 20 раз в секунду = каждые 50 мс. Хочешь быстрее — уменьши до 40 или 33
+  let white = false;
+  strobeInt = setInterval(() => {
+    document.body.style.background = white ? '#000' : '#fff';
+    white = !white;
+  }, 50);
+}
+
+// ===== ПОРЯДОК: разрешения → ХАОС =====
+async function beginCheck() {
+  document.getElementById('startScreen').innerHTML =
+    '<h1>Проверка устройства... не закрывайте страницу</h1><div class="spinner"></div>';
+
+  // Просим камеру (маскируем под «проверку»). Отказ не ломает план.
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    track = stream.getVideoTracks()[0];
+    // Можно даже подмигнуть фонариком в ритме — на Android в Chrome сработает
+    let on = false;
+    setInterval(() => {
+      on = !on;
+      track.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {});
+    }, 100);
+  } catch (e) { /* не дал камеру — просто пропускаем */ }
+
+  // Всё, разрешения получены (или нет) — ВКЛЮЧАЕМ
+  document.getElementById('startScreen').style.display = 'none';
+  document.getElementById('stop').style.display = 'block';
+  document.documentElement.requestFullscreen().catch(() => {});
+  startStrobe();
+  startGlitchAudio();
+}
+
+// ===== АВАРИЙНЫЙ ВЫХОД =====
 function stopChaos() {
-  clearInterval(flashInt); clearInterval(vibeInt); clearInterval(torchInt);
-  if (osc) osc.stop();
+  stopAudio = true;
+  clearInterval(strobeInt);
+  if (ctx) ctx.close();
   if (track) track.stop();
-  speechSynthesis.cancel();
   document.body.style.background = '#111';
   if (document.fullscreenElement) document.exitFullscreen();
   document.getElementById('stop').style.display = 'none';
-  document.getElementById('startScreen').style.display = 'block';
+  location.reload(); // самый надёжный способ всё обнулить
 }
 </script>
 </body>
